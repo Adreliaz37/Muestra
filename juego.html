@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>Chispi y las Burbujas · Minijuego</title>
+  <meta name="description" content="Minijuego infantil: ayuda a Chispi a atrapar burbujas, gana experiencia y sube de nivel.">
+  <style>
+    :root {
+      --ink: #0b1f1c; --green: #1f7a63; --mint: #8fe3c8; --gold: #c9a24b; --gold-l: #e8cf8e;
+      --cream: #f7f3ea; --sky1: #bfeaff; --sky2: #e9f8ff; --pink: #ff7aa8; --purple: #7b5cff;
+      --font: "Trebuchet MS", "Segoe UI", system-ui, sans-serif;
+    }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: var(--font); background: var(--cream); color: var(--ink); min-height: 100vh; display: flex; flex-direction: column; align-items: center; -webkit-tap-highlight-color: transparent; }
+    header { width: 100%; max-width: 900px; padding: 18px 20px 8px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    header h1 { font-size: 1.5rem; flex: 1; min-width: 220px; }
+    header h1 span { color: var(--purple); }
+    .btn { border: 0; cursor: pointer; font: inherit; font-weight: 700; padding: 10px 18px; border-radius: 999px; background: var(--gold); color: var(--ink); text-decoration: none; display: inline-flex; align-items: center; gap: 6px; transition: transform .15s, background .15s; }
+    .btn:hover { background: var(--gold-l); transform: translateY(-2px); }
+    .btn.alt { background: var(--ink); color: #fff; }
+    .btn.alt:hover { background: #12302b; }
+
+    .game { width: 100%; max-width: 900px; padding: 0 12px; }
+    .hud { display: flex; align-items: center; gap: 12px; background: #fff; border-radius: 18px 18px 0 0; padding: 10px 14px; box-shadow: 0 -2px 0 #0001 inset; flex-wrap: wrap; }
+    .lvl { background: var(--purple); color: #fff; font-weight: 800; border-radius: 12px; padding: 6px 12px; white-space: nowrap; }
+    .xp { flex: 1; min-width: 160px; }
+    .xp-label { display: flex; justify-content: space-between; font-size: .78rem; font-weight: 700; color: #4a5a56; margin-bottom: 4px; }
+    .xp-bar { height: 18px; background: #ece7f9; border-radius: 999px; overflow: hidden; position: relative; border: 2px solid #d9d0f5; }
+    .xp-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #7b5cff, #ff7aa8, #ffc94d); background-size: 200% 100%; animation: shine 2.5s linear infinite; border-radius: 999px; transition: width .35s cubic-bezier(.3,1.4,.5,1); }
+    .xp-bar.pop { animation: pop .45s; }
+    @keyframes shine { to { background-position: -200% 0; } }
+    @keyframes pop { 40% { transform: scale(1.06); } }
+    .stat { font-weight: 800; white-space: nowrap; }
+    .hearts { letter-spacing: 2px; font-size: 1.1rem; }
+
+    .stage { position: relative; }
+    canvas { display: block; width: 100%; aspect-ratio: 16 / 10; background: linear-gradient(var(--sky1), var(--sky2)); border-radius: 0 0 18px 18px; touch-action: none; cursor: pointer; }
+    .overlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 12px; padding: 20px; background: rgba(255,255,255,.72); backdrop-filter: blur(3px); border-radius: 0 0 18px 18px; }
+    .overlay.hide { display: none; }
+    .overlay h2 { font-size: clamp(1.4rem, 4vw, 2.2rem); color: var(--purple); }
+    .overlay p { max-width: 460px; font-size: .98rem; }
+    .overlay .keys { font-size: .85rem; color: #4a5a56; }
+    .toast { position: absolute; left: 50%; top: 18%; transform: translateX(-50%); background: var(--purple); color: #fff; font-weight: 800; padding: 10px 20px; border-radius: 999px; font-size: 1.1rem; opacity: 0; pointer-events: none; transition: opacity .3s, transform .3s; }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(-8px); }
+
+    .info { width: 100%; max-width: 900px; padding: 18px 20px 40px; display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+    .card { background: #fff; border-radius: 16px; padding: 18px; }
+    .card h3 { margin-bottom: 8px; }
+    .card p, .card li { font-size: .92rem; color: #3d4b47; }
+    .card ul { padding-left: 18px; }
+    textarea { width: 100%; font-family: monospace; font-size: .78rem; border: 1px solid #ddd; border-radius: 10px; padding: 8px; margin: 8px 0; resize: none; height: 70px; }
+
+    /* Modo incrustado (iframe): solo el juego */
+    body.embed { background: transparent; }
+    body.embed header, body.embed .info { display: none; }
+    body.embed .game { padding: 0; max-width: none; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Chispi y las <span>Burbujas</span> ✨</h1>
+    <a class="btn alt" href="index.html">← Volver al sitio</a>
+    <button class="btn" id="descargar">⬇ Descargar juego</button>
+  </header>
+
+  <main class="game">
+    <div class="hud">
+      <div class="lvl" id="nivel">Nivel 1</div>
+      <div class="xp">
+        <div class="xp-label"><span>Experiencia</span><span id="xpTxt">0 / 100 XP</span></div>
+        <div class="xp-bar" id="xpBar"><div class="xp-fill" id="xpFill"></div></div>
+      </div>
+      <div class="stat">⭐ <span id="puntos">0</span></div>
+      <div class="stat hearts" id="vidas">❤️❤️❤️</div>
+    </div>
+    <div class="stage">
+      <canvas id="lienzo" width="960" height="600" aria-label="Área de juego"></canvas>
+      <div class="toast" id="toast"></div>
+      <div class="overlay" id="pantalla">
+        <h2>¡Hola, soy Chispi!</h2>
+        <p>Atrapa las <b>burbujas</b> 🫧 y las <b>estrellas</b> ⭐ para ganar experiencia y subir de nivel. ¡Esquiva las manchas de lodo! 🟤</p>
+        <p class="keys">Teclado: ← → o A / D · Celular: toca o arrastra en la pantalla</p>
+        <button class="btn" id="jugar">▶ ¡A jugar!</button>
+      </div>
+    </div>
+  </main>
+
+  <section class="info">
+    <div class="card">
+      <h3>Cómo se juega</h3>
+      <ul>
+        <li>🫧 Burbuja: +10 XP</li>
+        <li>⭐ Estrella dorada: +25 XP</li>
+        <li>💖 Corazón: recupera una vida</li>
+        <li>🟤 Lodo: pierdes una vida</li>
+        <li>Cada nivel las cosas caen más rápido y Chispi estrena un color nuevo.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Usarlo en otros sitios</h3>
+      <p>Descarga el archivo y súbelo junto a tu sitio, o pega este código donde quieras que aparezca el juego:</p>
+      <textarea id="codigo" readonly></textarea>
+      <button class="btn alt" id="copiar">Copiar código</button>
+    </div>
+  </section>
+
+  <script>
+  (() => {
+    // Copia limpia del archivo para el botón de descarga (antes de que el juego cambie la página)
+    const FUENTE = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+
+    const params = new URLSearchParams(location.search);
+    if (params.get('embed') === '1') document.body.classList.add('embed');
+
+    const cv = document.getElementById('lienzo');
+    const ctx = cv.getContext('2d');
+    const W = cv.width, H = cv.height, SUELO = H - 70;
+    const $ = id => document.getElementById(id);
+
+    const COLORES = ['#ff7aa8', '#7b5cff', '#1f7a63', '#ff9f1c', '#2ec4b6', '#e63946', '#3a86ff'];
+    let estado, chispi, cosas, particulas, nubes, teclas = {}, objetivoX = null, ultimo = 0, jugando = false;
+
+    function xpParaNivel(n) { return 100 + (n - 1) * 60; }
+
+    function reiniciar() {
+      estado = { nivel: 1, xp: 0, puntos: 0, vidas: 3, tiempo: 0, siguiente: 0 };
+      chispi = { x: W / 2, y: SUELO, vx: 0, dir: 1, paso: 0, salto: 0, feliz: 0, herido: 0 };
+      cosas = []; particulas = [];
+      nubes = Array.from({ length: 4 }, (_, i) => ({ x: i * 280 + 60, y: 60 + (i % 2) * 70, v: 8 + i * 4, s: 0.8 + (i % 3) * 0.25 }));
+      actualizarHud();
+    }
+
+    function actualizarHud() {
+      const meta = xpParaNivel(estado.nivel);
+      $('nivel').textContent = 'Nivel ' + estado.nivel;
+      $('xpTxt').textContent = estado.xp + ' / ' + meta + ' XP';
+      $('xpFill').style.width = Math.min(100, estado.xp / meta * 100) + '%';
+      $('puntos').textContent = estado.puntos;
+      $('vidas').textContent = '❤️'.repeat(estado.vidas) + '🤍'.repeat(Math.max(0, 3 - estado.vidas));
+    }
+
+    function aviso(txt) {
+      const t = $('toast'); t.textContent = txt; t.classList.add('show');
+      clearTimeout(aviso.t); aviso.t = setTimeout(() => t.classList.remove('show'), 1400);
+    }
+
+    function ganarXP(n) {
+      estado.xp += n; estado.puntos += n;
+      const bar = $('xpBar'); bar.classList.remove('pop'); void bar.offsetWidth; bar.classList.add('pop');
+      while (estado.xp >= xpParaNivel(estado.nivel)) {
+        estado.xp -= xpParaNivel(estado.nivel);
+        estado.nivel++;
+        chispi.salto = 1; chispi.feliz = 1.5;
+        confeti(chispi.x, chispi.y - 60, 40);
+        aviso('¡Nivel ' + estado.nivel + '! 🎉');
+      }
+      actualizarHud();
+    }
+
+    function soltar() {
+      const r = Math.random();
+      const tipo = r < 0.55 ? 'burbuja' : r < 0.72 ? 'estrella' : r < 0.76 && estado.vidas < 3 ? 'corazon' : 'lodo';
+      const vel = 120 + estado.nivel * 22 + Math.random() * 60;
+      cosas.push({ tipo, x: 40 + Math.random() * (W - 80), y: -30, vy: tipo === 'burbuja' ? vel * 0.8 : vel, fase: Math.random() * 6, r: tipo === 'burbuja' ? 20 + Math.random() * 10 : 22 });
+    }
+
+    function confeti(x, y, n, color) {
+      for (let i = 0; i < n; i++) {
+        const a = Math.random() * Math.PI * 2, v = 80 + Math.random() * 220;
+        particulas.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 120, vida: 1, c: color || COLORES[i % COLORES.length], t: 3 + Math.random() * 4 });
+      }
+    }
+
+    function actualizar(dt) {
+      estado.tiempo += dt;
+      // movimiento
+      let ax = 0;
+      if (teclas.ArrowLeft || teclas.a) ax -= 1;
+      if (teclas.ArrowRight || teclas.d) ax += 1;
+      const velMax = 420 + estado.nivel * 10;
+      if (objetivoX !== null && !ax) {
+        const d = objetivoX - chispi.x;
+        chispi.vx = Math.abs(d) < 6 ? 0 : Math.sign(d) * Math.min(velMax, Math.abs(d) * 8);
+      } else {
+        chispi.vx += ax * 2600 * dt;
+        if (!ax) chispi.vx *= Math.pow(0.0008, dt);
+        chispi.vx = Math.max(-velMax, Math.min(velMax, chispi.vx));
+      }
+      chispi.x = Math.max(40, Math.min(W - 40, chispi.x + chispi.vx * dt));
+      if (Math.abs(chispi.vx) > 10) { chispi.dir = Math.sign(chispi.vx); chispi.paso += dt * Math.abs(chispi.vx) / 40; }
+      chispi.salto = Math.max(0, chispi.salto - dt * 1.6);
+      chispi.feliz = Math.max(0, chispi.feliz - dt);
+      chispi.herido = Math.max(0, chispi.herido - dt);
+
+      // aparición
+      estado.siguiente -= dt;
+      if (estado.siguiente <= 0) { soltar(); estado.siguiente = Math.max(0.28, 0.9 - estado.nivel * 0.06) * (0.6 + Math.random() * 0.8); }
+
+      const cy = chispi.y - 55 - Math.sin(chispi.salto * Math.PI) * 50;
+      for (const c of cosas) {
+        c.y += c.vy * dt; c.fase += dt * 3;
+        if (c.tipo === 'burbuja') c.x += Math.sin(c.fase) * 30 * dt;
+        if (Math.hypot(c.x - chispi.x, c.y - cy) < c.r + 34) {
+          c.fuera = true;
+          if (c.tipo === 'burbuja') { ganarXP(10); confeti(c.x, c.y, 10, '#9fdcff'); chispi.feliz = 0.6; }
+          else if (c.tipo === 'estrella') { ganarXP(25); confeti(c.x, c.y, 16, '#ffc94d'); chispi.feliz = 0.8; }
+          else if (c.tipo === 'corazon') { estado.vidas = Math.min(3, estado.vidas + 1); confeti(c.x, c.y, 14, '#ff7aa8'); aviso('+1 vida 💖'); actualizarHud(); }
+          else if (chispi.herido <= 0) {
+            estado.vidas--; chispi.herido = 1.2; confeti(c.x, c.y, 14, '#8a5a2b'); actualizarHud();
+            if (estado.vidas <= 0) return finJuego();
+          }
+        }
+        if (c.y > SUELO + 40) {
+          c.fuera = true;
+          if (c.tipo === 'lodo') confeti(c.x, SUELO + 20, 6, '#8a5a2b');
+        }
+      }
+      cosas = cosas.filter(c => !c.fuera);
+
+      for (const p of particulas) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 500 * dt; p.vida -= dt * 1.2; }
+      particulas = particulas.filter(p => p.vida > 0);
+      for (const n of nubes) { n.x += n.v * dt; if (n.x > W + 120) n.x = -160; }
+    }
+
+    // ---------- Dibujo ----------
+    function nube(x, y, s) {
+      ctx.save(); ctx.translate(x, y); ctx.scale(s, s); ctx.fillStyle = 'rgba(255,255,255,.9)';
+      ctx.beginPath(); ctx.arc(0, 0, 30, 0, 7); ctx.arc(35, -12, 38, 0, 7); ctx.arc(72, 0, 28, 0, 7); ctx.rect(0, 0, 72, 28); ctx.fill();
+      ctx.restore();
+    }
+
+    function fondo() {
+      ctx.clearRect(0, 0, W, H);
+      // sol
+      ctx.fillStyle = '#ffe27a'; ctx.beginPath(); ctx.arc(W - 90, 80, 42, 0, 7); ctx.fill();
+      ctx.strokeStyle = '#ffe27a'; ctx.lineWidth = 5;
+      for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2 + estado.tiempo * 0.3; ctx.beginPath(); ctx.moveTo(W - 90 + Math.cos(a) * 54, 80 + Math.sin(a) * 54); ctx.lineTo(W - 90 + Math.cos(a) * 70, 80 + Math.sin(a) * 70); ctx.stroke(); }
+      nubes.forEach(n => nube(n.x, n.y, n.s));
+      // colinas
+      ctx.fillStyle = '#a8e6b5'; ctx.beginPath(); ctx.moveTo(0, SUELO);
+      for (let x = 0; x <= W; x += 20) ctx.lineTo(x, SUELO - 40 - Math.sin(x / 140) * 30);
+      ctx.lineTo(W, SUELO); ctx.fill();
+      ctx.fillStyle = '#6fcf8a'; ctx.fillRect(0, SUELO, W, H - SUELO);
+      ctx.fillStyle = '#5bb877';
+      for (let x = 10; x < W; x += 34) { ctx.beginPath(); ctx.ellipse(x, SUELO + 2, 10, 4, 0, 0, 7); ctx.fill(); }
+    }
+
+    function dibujarCosa(c) {
+      ctx.save(); ctx.translate(c.x, c.y);
+      if (c.tipo === 'burbuja') {
+        const g = ctx.createRadialGradient(-c.r * .3, -c.r * .3, 2, 0, 0, c.r);
+        g.addColorStop(0, 'rgba(255,255,255,.95)'); g.addColorStop(.6, 'rgba(160,220,255,.35)'); g.addColorStop(1, 'rgba(123,92,255,.55)');
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, c.r, 0, 7); ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = 2; ctx.stroke();
+      } else if (c.tipo === 'estrella') {
+        ctx.rotate(c.fase * 0.6); ctx.fillStyle = '#ffc94d'; ctx.strokeStyle = '#e09b00'; ctx.lineWidth = 3;
+        ctx.beginPath();
+        for (let i = 0; i < 10; i++) { const r = i % 2 ? 10 : 24, a = i / 10 * Math.PI * 2 - Math.PI / 2; ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r); }
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+      } else if (c.tipo === 'corazon') {
+        const s = 1 + Math.sin(c.fase * 2) * 0.1; ctx.scale(s, s); ctx.fillStyle = '#ff4d7d';
+        ctx.beginPath(); ctx.moveTo(0, 16); ctx.bezierCurveTo(-30, -4, -14, -26, 0, -10); ctx.bezierCurveTo(14, -26, 30, -4, 0, 16); ctx.fill();
+      } else {
+        ctx.fillStyle = '#8a5a2b'; ctx.beginPath();
+        for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2, r = 20 + Math.sin(i * 3 + c.fase) * 5; ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r); }
+        ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(-6, -3, 4, 0, 7); ctx.arc(6, -3, 4, 0, 7); ctx.fill();
+        ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(-6, -2, 2, 0, 7); ctx.arc(6, -2, 2, 0, 7); ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // Chispi: niño/a animado/a original, dibujado con formas simples
+    function dibujarChispi() {
+      const c = chispi, t = estado.tiempo;
+      const color = COLORES[(estado.nivel - 1) % COLORES.length];
+      const brinco = Math.sin(c.salto * Math.PI) * 50;
+      const rebote = Math.abs(Math.sin(c.paso)) * 4 + Math.sin(t * 3) * 1.5;
+      if (c.herido > 0 && Math.floor(t * 12) % 2) return;
+      ctx.save(); ctx.translate(c.x, c.y - brinco); ctx.scale(c.dir, 1);
+
+      // sombra
+      ctx.save(); ctx.scale(1, 0.25); ctx.fillStyle = 'rgba(0,0,0,.15)'; ctx.beginPath(); ctx.arc(0, brinco * 4, 30, 0, 7); ctx.fill(); ctx.restore();
+
+      // piernas
+      const pierna = Math.sin(c.paso) * 9;
+      ctx.strokeStyle = '#3b3b58'; ctx.lineWidth = 9; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(-8, -26); ctx.lineTo(-8 + pierna, -4); ctx.moveTo(8, -26); ctx.lineTo(8 - pierna, -4); ctx.stroke();
+      ctx.fillStyle = '#fff';
+      ctx.beginPath(); ctx.ellipse(-6 + pierna, -2, 9, 5, 0, 0, 7); ctx.ellipse(10 - pierna, -2, 9, 5, 0, 0, 7); ctx.fill();
+
+      ctx.translate(0, -rebote);
+      // cuerpo (camiseta)
+      ctx.fillStyle = color;
+      ctx.beginPath(); ctx.roundRect(-20, -64, 40, 42, 14); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.font = 'bold 18px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('★', 0, -36);
+
+      // brazos (arriba si está feliz)
+      const arriba = c.feliz > 0 || c.salto > 0;
+      const brazo = arriba ? -34 : Math.sin(c.paso + Math.PI) * 8;
+      ctx.strokeStyle = '#f2c29b'; ctx.lineWidth = 8;
+      ctx.beginPath();
+      ctx.moveTo(-18, -56); ctx.lineTo(-30, arriba ? -84 : -34 + brazo);
+      ctx.moveTo(18, -56); ctx.lineTo(30, arriba ? -84 : -34 - brazo);
+      ctx.stroke();
+
+      // cabeza
+      ctx.fillStyle = '#f7d2b0'; ctx.beginPath(); ctx.arc(0, -88, 26, 0, 7); ctx.fill();
+      // pelo con remolino (la "chispa")
+      ctx.fillStyle = '#5a3825';
+      ctx.beginPath(); ctx.arc(0, -96, 26, Math.PI * 1.05, Math.PI * 1.95); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(2, -120); ctx.quadraticCurveTo(14, -138 + Math.sin(t * 6) * 3, 6, -142); ctx.quadraticCurveTo(4, -130, -4, -120); ctx.fill();
+      // gorra
+      ctx.fillStyle = color; ctx.beginPath(); ctx.arc(0, -100, 24, Math.PI, 0); ctx.fill();
+      ctx.fillRect(4, -102, 30, 6);
+      // ojos (parpadean)
+      const parpadeo = (t % 3.2) < 0.12;
+      ctx.fillStyle = '#222';
+      if (parpadeo || c.feliz > 0) {
+        ctx.lineWidth = 3; ctx.strokeStyle = '#222';
+        ctx.beginPath(); ctx.arc(-2, -88, 4, Math.PI, 0); ctx.moveTo(18, -88); ctx.arc(14, -88, 4, Math.PI, 0); ctx.stroke();
+      } else {
+        ctx.beginPath(); ctx.arc(-2, -88, 4, 0, 7); ctx.arc(14, -88, 4, 0, 7); ctx.fill();
+        ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(-1, -89.5, 1.4, 0, 7); ctx.arc(15, -89.5, 1.4, 0, 7); ctx.fill();
+      }
+      // mejillas y boca
+      ctx.fillStyle = 'rgba(255,120,150,.45)'; ctx.beginPath(); ctx.arc(-8, -79, 5, 0, 7); ctx.arc(20, -79, 5, 0, 7); ctx.fill();
+      ctx.strokeStyle = '#7a2e2e'; ctx.lineWidth = 2.5; ctx.beginPath();
+      if (c.herido > 0) ctx.arc(6, -70, 6, Math.PI * 1.15, Math.PI * 1.85);
+      else ctx.arc(6, -78, c.feliz > 0 ? 8 : 6, Math.PI * 0.15, Math.PI * 0.85);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function dibujar() {
+      fondo();
+      cosas.forEach(dibujarCosa);
+      dibujarChispi();
+      for (const p of particulas) {
+        ctx.globalAlpha = Math.max(0, p.vida); ctx.fillStyle = p.c;
+        ctx.fillRect(p.x - p.t / 2, p.y - p.t / 2, p.t, p.t);
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    function bucle(ts) {
+      const dt = Math.min(0.05, (ts - ultimo) / 1000 || 0); ultimo = ts;
+      if (jugando) actualizar(dt); else estado.tiempo += dt;
+      dibujar();
+      requestAnimationFrame(bucle);
+    }
+
+    function empezar() { reiniciar(); jugando = true; $('pantalla').classList.add('hide'); }
+
+    function finJuego() {
+      jugando = false;
+      const record = Math.max(estado.puntos, +localStorage.getItem('chispi-record') || 0);
+      try { localStorage.setItem('chispi-record', record); } catch (e) {}
+      const o = $('pantalla');
+      o.innerHTML = '<h2>¡Buen trabajo!</h2><p>Llegaste al <b>nivel ' + estado.nivel + '</b> con <b>' + estado.puntos +
+        ' puntos</b>.<br>Récord: ' + record + ' ⭐</p><button class="btn" id="otraVez">↻ Jugar otra vez</button>';
+      o.classList.remove('hide');
+      $('otraVez').onclick = empezar;
+    }
+
+    // ---------- Controles ----------
+    addEventListener('keydown', e => {
+      const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+      if (['ArrowLeft', 'ArrowRight', 'a', 'd'].includes(k)) { teclas[k] = true; objetivoX = null; e.preventDefault(); }
+      if ((k === ' ' || k === 'Enter') && !jugando) { e.preventDefault(); empezar(); }
+    });
+    addEventListener('keyup', e => { const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; teclas[k] = false; });
+    function apuntar(e) { const r = cv.getBoundingClientRect(); objetivoX = (e.clientX - r.left) / r.width * W; }
+    cv.addEventListener('pointerdown', e => { apuntar(e); cv.setPointerCapture(e.pointerId); });
+    cv.addEventListener('pointermove', e => { if (e.buttons || e.pointerType === 'touch') apuntar(e); });
+    cv.addEventListener('pointerup', () => { objetivoX = null; });
+    $('jugar').onclick = empezar;
+
+    // ---------- Descargar / incrustar ----------
+    $('descargar').onclick = () => {
+      const url = URL.createObjectURL(new Blob([FUENTE], { type: 'text/html' }));
+      const a = document.createElement('a'); a.href = url; a.download = 'chispi-juego.html';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    };
+    const base = location.href.split('?')[0].split('#')[0];
+    $('codigo').value = '<iframe src="' + base + '?embed=1" width="100%" style="aspect-ratio:16/11;border:0;border-radius:18px" title="Chispi y las Burbujas"></iframe>';
+    $('copiar').onclick = () => {
+      const t = $('codigo'); t.select();
+      (navigator.clipboard ? navigator.clipboard.writeText(t.value) : Promise.reject()).catch(() => document.execCommand('copy'));
+      $('copiar').textContent = '¡Copiado! ✔';
+      setTimeout(() => $('copiar').textContent = 'Copiar código', 1500);
+    };
+
+    reiniciar();
+    requestAnimationFrame(bucle);
+  })();
+  </script>
+</body>
+</html>
