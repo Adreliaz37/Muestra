@@ -1,0 +1,21 @@
+{
+  "name": "idpl-whatsapp-bot",
+  "version": "0.1.0",
+  "description": "Asistente de WhatsApp para alumnos del Instituto del Progreso Latino (Twilio + Claude)",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "probar": "node probar.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "latest",
+    "dotenv": "^16.4.5",
+    "express": "^4.21.0",
+    "twilio": "^5.3.0"
+  }
+}
